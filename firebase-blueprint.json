@@ -1,0 +1,121 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Non-sensitive coordinator account identity stored per authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Coordinator display name."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["coordinator"],
+          "description": "Least-privilege client role."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Account creation timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "role", "createdAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Isolated private coordinator contact metadata.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Coordinator verified email address."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp."
+        }
+      },
+      "required": ["email", "updatedAt"]
+    },
+    "OperationalRecord": {
+      "title": "OperationalRecord",
+      "description": "Private coordinator emergency workspace or dispatch snapshot stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning coordinator."
+        },
+        "recordType": {
+          "type": "string",
+          "enum": ["workspace", "request", "dispatch", "snapshot"],
+          "description": "Category of private operational record."
+        },
+        "title": {
+          "type": "string",
+          "description": "Human-readable record title."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Archived", "Draft"],
+          "description": "Lifecycle status of the stored record."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short operational summary."
+        },
+        "payloadJson": {
+          "type": "string",
+          "description": "JSON-serialized operational snapshot or record details."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "recordType",
+        "title",
+        "status",
+        "summary",
+        "payloadJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserPublicProfile"
+      },
+      "description": "Coordinator identity profile without private PII."
+    },
+    "/users/{userId}/private/profile": {
+      "schema": {
+        "$ref": "#/entities/UserPrivateProfile"
+      },
+      "description": "Owner-only private coordinator email metadata."
+    },
+    "/users/{userId}/records/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/OperationalRecord"
+      },
+      "description": "Owner-only private operational workspace and incident/dispatch records."
+    }
+  }
+}

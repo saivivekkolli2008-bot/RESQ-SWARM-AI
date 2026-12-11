@@ -1,0 +1,140 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasOnlyAllowedFields(allowedFields) {
+      return request.resource.data.keys().hasOnly(allowedFields);
+    }
+
+    function hasRequiredFields(requiredFields) {
+      return request.resource.data.keys().hasAll(requiredFields);
+    }
+
+    function isValidNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isValidBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserPublicProfile(userId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields(['uid', 'displayName', 'role', 'createdAt'])
+        && hasRequiredFields(['uid', 'displayName', 'role', 'createdAt'])
+        && data.uid == userId
+        && isValidNonEmptyString(data.displayName, 120)
+        && data.role == 'coordinator'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserPrivateProfile() {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields(['email', 'updatedAt'])
+        && hasRequiredFields(['email', 'updatedAt'])
+        && isValidBoundedString(data.email, 200)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOperationalRecord(userId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields([
+          'ownerId',
+          'recordType',
+          'title',
+          'status',
+          'summary',
+          'payloadJson',
+          'createdAt',
+          'updatedAt'
+        ])
+        && hasRequiredFields([
+          'ownerId',
+          'recordType',
+          'title',
+          'status',
+          'summary',
+          'payloadJson',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.recordType in ['workspace', 'request', 'dispatch', 'snapshot']
+        && isValidNonEmptyString(data.title, 140)
+        && data.status in ['Active', 'Archived', 'Draft']
+        && isValidBoundedString(data.summary, 400)
+        && isValidNonEmptyString(data.payloadJson, 250000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Coordinator non-sensitive account record (owner-only)
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidUserPublicProfile(userId)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidUserPublicProfile(userId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isOwner(userId);
+
+      // Private PII subcollection (strictly owner-only)
+      match /private/profile {
+        allow get: if isOwner(userId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && isValidUserPrivateProfile()
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidUserPrivateProfile()
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isOwner(userId);
+      }
+
+      // Private operational records & workspace sync (strictly owner-only)
+      match /records/{recordId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidOperationalRecord(userId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidOperationalRecord(userId)
+          && request.resource.data.ownerId == resource.data.ownerId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Deny all other paths by default (including test probe paths)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

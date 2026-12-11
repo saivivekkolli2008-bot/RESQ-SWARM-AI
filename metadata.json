@@ -1,0 +1,6 @@
+{
+  "name": "RESQ Swarm AI",
+  "description": "RESQ Swarm AI — Intelligence That Delivers Hope. Interactive 3D emergency response and relief logistics platform.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
